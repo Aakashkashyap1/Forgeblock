@@ -1,0 +1,6 @@
+{
+  "name": "ForgeBlock",
+  "description": "Interactive 3D engine builder, dyno test bench, transmission speed tester, and AI chief engineer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
