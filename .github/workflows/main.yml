@@ -37,12 +37,12 @@ jobs:
 
       - name: Install dependencies & build ForgeBlock web bundle
         run: |
-          npm install --no-audit --no-fund
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
 
       - name: Install Capacitor & generate Android project
         run: |
-          npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --legacy-peer-deps --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap add android
           npx cap sync android
 
@@ -95,8 +95,11 @@ jobs:
       - name: Build signed APK and AAB
         working-directory: android
         run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease \
+          ./gradlew --no-daemon assembleRelease bundleRelease \
             -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/android-release.jks" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PW" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS_NAME" \
