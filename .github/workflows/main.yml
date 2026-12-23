@@ -87,7 +87,7 @@ jobs:
             echo "KEY_ALIAS_NAME=${KEY_ALIAS:-forgeblock}" >> "$GITHUB_ENV"
             echo "Using repository release signing keystore."
           else
-            echo "No keystore secret set — generating temporary signing keystore."
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret set — generating a temporary keystore. Play Console requires your permanent upload key!"
             keytool -genkeypair -noprompt -keystore "$GITHUB_WORKSPACE/android-release.jks" \
               -alias forgeblock -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass forgeblock_tmp -keypass forgeblock_tmp \
@@ -96,6 +96,8 @@ jobs:
             echo "KEY_PW=forgeblock_tmp" >> "$GITHUB_ENV"
             echo "KEY_ALIAS_NAME=forgeblock" >> "$GITHUB_ENV"
           fi
+          keytool -list -v -keystore "$GITHUB_WORKSPACE/android-release.jks" -storepass "$(grep '^KEYSTORE_PW=' "$GITHUB_ENV" | tail -n1 | cut -d= -f2-)" -alias "$(grep '^KEY_ALIAS_NAME=' "$GITHUB_ENV" | tail -n1 | cut -d= -f2-)" | grep -E "Alias name:|SHA1:|SHA256:" || true
+          keytool -export -rfc -keystore "$GITHUB_WORKSPACE/android-release.jks" -storepass "$(grep '^KEYSTORE_PW=' "$GITHUB_ENV" | tail -n1 | cut -d= -f2-)" -alias "$(grep '^KEY_ALIAS_NAME=' "$GITHUB_ENV" | tail -n1 | cut -d= -f2-)" -file "$GITHUB_WORKSPACE/upload_certificate.pem"
 
       - name: Build signed APK and AAB
         working-directory: android
@@ -118,4 +120,5 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/bundle/release/*.aab
+            upload_certificate.pem
           if-no-files-found: error
