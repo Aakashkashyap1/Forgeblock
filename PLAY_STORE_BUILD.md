@@ -7,7 +7,7 @@ This environment cannot compile Android binaries directly because Java JDK, Andr
 2. Open [https://www.pwabuilder.com](https://www.pwabuilder.com) and enter your published HTTPS URL.
 3. Confirm all checks pass (manifest, service worker, 192px/512px/maskable icons).
 4. Click **Package for stores -> Android -> Generate Package**.
-5. Set Package ID `com.forgeblock.enginebuilder`, App Name `ForgeBlock`, Version `1.0.0`, and download the ZIP containing your signed **`.aab`** file and signing keystore.
+5. Set Package ID `forgeblock.ai.studio`, App Name `ForgeBlock`, Version `1.0.0`, and download the ZIP containing your signed **`.aab`** file and signing keystore.
 
 ## Option 2 — Official CLI (Bubblewrap on your computer)
 1. Install Node.js 18+ and run:

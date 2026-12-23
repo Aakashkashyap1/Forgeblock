@@ -1,5 +1,5 @@
 {
-  "appId": "com.forgeblock.enginebuilder",
+  "appId": "forgeblock.ai.studio",
   "appName": "ForgeBlock",
   "webDir": "dist",
   "android": {

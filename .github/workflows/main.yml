@@ -71,7 +71,7 @@ jobs:
             sed -i "s/minSdkVersion *= *[0-9]\+/minSdkVersion = 24/g" android/variables.gradle
           fi
           sed -i "s/minSdkVersion *[0-9]\+/minSdkVersion 24/g" android/app/build.gradle
-          grep -nE "minSdkVersion|compileSdkVersion|targetSdkVersion|versionCode|versionName" android/variables.gradle android/app/build.gradle || true
+          grep -nE "applicationId|namespace|minSdkVersion|compileSdkVersion|targetSdkVersion|versionCode|versionName" android/variables.gradle android/app/build.gradle || true
 
       - name: Prepare signing keystore
         env:
