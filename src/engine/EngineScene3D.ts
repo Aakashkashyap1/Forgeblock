@@ -29,6 +29,7 @@ export interface LiveEngineState {
 }
 
 interface AnimatedCylinderRig {
+  index: number;
   bankAngleRad: number;
   crankThrowRad: number;
   firingAngleDeg: number;
@@ -413,18 +414,24 @@ export class EngineScene3D {
         foot.position.set(sx * railX, 0.08, -0.15 + sz * halfZ);
         this.standGroup.add(foot);
       }
+    }
 
-      // Upright engine mount arms angled toward block rails
-      for (const zFrac of [-0.55, 0.55]) {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.09), steelMat);
-        arm.position.set(sx * 0.69, 0.56, zFrac * halfZ);
-        arm.rotation.z = sx * 0.28;
+    // Upright engine mount arms angled toward block rails
+    const mountTopY = this.crankCenterY > 1.55 ? this.crankCenterY - 0.14 : 0.94;
+    const armLen = Math.max(0.9, mountTopY - baseY + 0.05);
+    const armZOff = this.crankCenterY > 1.55 ? -halfZ * 0.58 : 0;
+    for (const sx of [-1, 1]) {
+      const zFracs = this.crankCenterY > 1.55 ? [-0.25] : [-0.55, 0.55];
+      for (const zFrac of zFracs) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, armLen, 0.09), steelMat);
+        arm.position.set(sx * 0.69, baseY + armLen * 0.5, zFrac * halfZ + armZOff);
+        arm.rotation.z = sx * 0.22;
         arm.castShadow = true;
         this.standGroup.add(arm);
 
         const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.08, 12), hazardMat);
         pad.rotation.z = Math.PI / 2;
-        pad.position.set(sx * 0.52, 0.94, zFrac * halfZ);
+        pad.position.set(sx * 0.52, mountTopY, zFrac * halfZ + armZOff);
         this.standGroup.add(pad);
       }
     }
@@ -495,22 +502,50 @@ export class EngineScene3D {
     const blockMeta = BLOCK_MATERIAL_META[config.blockMaterial];
     const isDiesel = config.fuelType === 'diesel';
 
+    const isRadial = config.layout === 'radial';
+    const isW = config.layout === 'w';
+    const isVr = config.layout === 'vr';
+
     // Normalized 3D scale factors from real millimeter specs
-    const boreScale = (config.boreMm / 86) * 0.27; // cylinder radius in world units
-    const strokeHalf = (config.strokeMm / 86) * 0.21; // crank throw radius
+    const boreScale = (config.boreMm / 86) * (isRadial ? 0.23 : 0.27); // cylinder radius in world units
+    const strokeHalf = (config.strokeMm / 86) * (isRadial ? 0.18 : 0.21); // crank throw radius
     this.strokeScaled = strokeHalf;
-    const rodLength = Math.max(strokeHalf * 2.55, 0.54);
+    const rodLength = Math.max(strokeHalf * 2.55, isRadial ? 0.48 : 0.54);
     this.rodLengthScaled = rodLength;
     const pistonHeight = boreScale * 0.72;
     this.pistonHeightScaled = pistonHeight;
-    const cylSpacing = Math.max(boreScale * 2.55, 0.62);
-    const pairs = config.layout === 'inline' ? config.cylinders : Math.ceil(config.cylinders / 2);
-    const engineLength = pairs * cylSpacing + 0.35;
-    this.heroDistScale = THREE.MathUtils.clamp((engineLength + 1.4) / 4.6, 0.88, 1.45);
+    const cylSpacing = isRadial
+      ? Math.max(boreScale * 2.35, 0.58)
+      : isVr
+      ? Math.max(boreScale * 1.95, 0.46)
+      : Math.max(boreScale * 2.55, 0.62);
+    const pairs = isRadial
+      ? config.cylinders > 9
+        ? 2
+        : 1
+      : isW
+      ? Math.ceil(config.cylinders / (config.cylinders === 18 ? 3 : 4))
+      : isVr
+      ? Math.ceil(config.cylinders * 0.62)
+      : config.layout === 'inline'
+      ? config.cylinders
+      : Math.ceil(config.cylinders / 2);
+    const engineLength = isRadial
+      ? Math.max(1.2, pairs * cylSpacing + 0.5)
+      : Math.max(1.35, pairs * cylSpacing + 0.35);
     const headBaseDist = rodLength + strokeHalf + pistonHeight * 0.72 + 0.22;
     this.headBaseDistScaled = headBaseDist;
 
-    this.crankCenterY = 1.08 + (config.layout === 'boxer' ? 0.08 : 0);
+    const visualSpan = isRadial
+      ? (headBaseDist + 0.95) * 1.9
+      : config.layout === 'boxer'
+      ? Math.max(engineLength + 1.4, (headBaseDist + 0.9) * 1.75)
+      : engineLength + 1.4;
+    this.heroDistScale = THREE.MathUtils.clamp(visualSpan / 4.6, 0.88, 2.35);
+
+    this.crankCenterY = isRadial
+      ? Math.max(1.88, headBaseDist + 0.62)
+      : 1.08 + (config.layout === 'boxer' ? 0.08 : 0);
     this.buildStand(engineLength + 0.65);
 
     // Reusable high-realism PBR Materials with procedural bump/roughness maps
@@ -701,12 +736,14 @@ export class EngineScene3D {
       pin.position.set(throwX, throwY, zPos);
       this.crankGroup.add(pin);
 
-      // Pair of counterweights flanking each rod pin
-      for (const dz of [-0.115, 0.115]) {
-        const cw = new THREE.Mesh(cwGeo, forgedCrankMat);
-        cw.position.set(0, 0, zPos + dz);
-        cw.rotation.z = -spec.crankThrowRad + Math.PI;
-        this.crankGroup.add(cw);
+      // Pair of counterweights flanking each rod pin (skip duplicate CW per radial spoke)
+      if (!isRadial || spec.index === 0 || (config.cylinders > 9 && spec.index === Math.ceil(config.cylinders / 2))) {
+        for (const dz of [-0.115, 0.115]) {
+          const cw = new THREE.Mesh(cwGeo, forgedCrankMat);
+          cw.position.set(0, 0, zPos + dz);
+          cw.rotation.z = -spec.crankThrowRad + Math.PI;
+          this.crankGroup.add(cw);
+        }
       }
 
       // ---- STAGE 2: Piston & Articulating Connecting Rod ----
@@ -1005,6 +1042,7 @@ export class EngineScene3D {
       }
 
       this.cylinderRigs.push({
+        index: spec.index,
         bankAngleRad: spec.bankAngleRad,
         crankThrowRad: spec.crankThrowRad,
         firingAngleDeg: spec.firingAngleDeg,
@@ -1027,44 +1065,41 @@ export class EngineScene3D {
       });
     }
 
-    // ---- STAGE 3: Finned Cast Oil Pan Sump, Framed Sight Window, Oil Filter & AN-Fitted Hydraulic Lines ----
-    const blockWidth = config.layout === 'inline' ? boreScale * 2.55 : boreScale * 3.15;
-    const sumpPanShape = new THREE.BoxGeometry(blockWidth * 0.94, 0.26, engineLength * 0.96);
-    const oilPan = new THREE.Mesh(sumpPanShape, intakeMat);
-    oilPan.position.set(0, this.crankCenterY - 0.43, 0);
-    oilPan.castShadow = true;
-    s3Block.group.add(oilPan);
-
-    // Machined sump flange collar with perimeter hex bolts
-    const sumpFlange = new THREE.Mesh(
-      new THREE.BoxGeometry(blockWidth * 1.02, 0.045, engineLength * 1.01),
-      forgedCrankMat
-    );
-    sumpFlange.position.set(0, this.crankCenterY - 0.29, 0);
-    s3Block.group.add(sumpFlange);
-
-    const sumpBoltCount = Math.max(4, pairs + 1);
-    for (let bi = 0; bi < sumpBoltCount; bi++) {
-      const bz = -engineLength * 0.44 + (bi / (sumpBoltCount - 1)) * engineLength * 0.88;
-      for (const sx of [-1, 1]) {
-        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.032, 6), machinedSteelMat);
-        bolt.position.set(sx * blockWidth * 0.49, this.crankCenterY - 0.275, bz);
-        s3Block.group.add(bolt);
+    // ---- STAGE 3: Finned Cast Oil Pan Sump (or Radial Crankcase Drum), Framed Sight Window, Oil Filter & AN-Fitted Hydraulic Lines ----
+    const blockWidth = isRadial
+      ? boreScale * 2.4
+      : isW
+      ? boreScale * 3.75
+      : config.layout === 'inline'
+      ? boreScale * 2.55
+      : boreScale * 3.15;
+    if (isRadial) {
+      // Machined circular radial master crankcase nose & rear drum
+      const hubDrum = new THREE.Mesh(
+        new THREE.CylinderGeometry(strokeHalf + 0.34, strokeHalf + 0.34, engineLength * 0.72, 28),
+        blockMat
+      );
+      hubDrum.rotation.x = Math.PI / 2;
+      hubDrum.position.set(0, this.crankCenterY, 0);
+      hubDrum.castShadow = true;
+      s3Block.group.add(hubDrum);
+      for (const sz of [-1, 1]) {
+        const ringFlange = new THREE.Mesh(
+          new THREE.TorusGeometry(strokeHalf + 0.34, 0.04, 10, 28),
+          machinedSteelMat
+        );
+        ringFlange.position.set(0, this.crankCenterY, sz * engineLength * 0.35);
+        s3Block.group.add(ringFlange);
       }
+    } else {
+      const sumpPanShape = new THREE.BoxGeometry(blockWidth * 0.94, 0.26, engineLength * 0.96);
+      const oilPan = new THREE.Mesh(sumpPanShape, intakeMat);
+      oilPan.position.set(0, this.crankCenterY - 0.43, 0);
+      oilPan.castShadow = true;
+      s3Block.group.add(oilPan);
     }
 
-    // Bottom cast-aluminum cooling fins under oil pan + brass drain plug
-    for (let fi = -2; fi <= 2; fi++) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.04, engineLength * 0.88), intakeMat);
-      fin.position.set(fi * (blockWidth * 0.16), this.crankCenterY - 0.57, 0);
-      s3Block.group.add(fin);
-    }
-    const drainPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.04, 6), bronzeBearingMat);
-    drainPlug.rotation.z = Math.PI / 2;
-    drainPlug.position.set(blockWidth * 0.48, this.crankCenterY - 0.51, -engineLength * 0.34);
-    s3Block.group.add(drainPlug);
-
-    // Recessed framed ruby-RED Engine Oil sight-glass window on both sides of the sump
+    // Recessed framed ruby-RED Engine Oil sight-glass window & sump flange (skipped on Radial star engines)
     const oilFluidMat = new THREE.MeshStandardMaterial({
       color: '#a31515',
       emissive: '#6e0d0d',
@@ -1075,23 +1110,55 @@ export class EngineScene3D {
       opacity: 0.94,
     });
     this.oilFluidMat = oilFluidMat;
-    const oilWindowLen = engineLength * 0.68;
-    for (const sx of [-1, 1]) {
-      const bezel = new THREE.Mesh(
-        new THREE.BoxGeometry(0.032, 0.19, oilWindowLen + 0.07),
+
+    if (!isRadial) {
+      // Machined sump flange collar with perimeter hex bolts
+      const sumpFlange = new THREE.Mesh(
+        new THREE.BoxGeometry(blockWidth * 1.02, 0.045, engineLength * 1.01),
         forgedCrankMat
       );
-      bezel.position.set(sx * (blockWidth * 0.472), this.crankCenterY - 0.435, 0);
-      s3Block.group.add(bezel);
-    }
-    const oilFluid = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.135, oilWindowLen), oilFluidMat);
-    oilFluid.position.set(blockWidth * 0.476, this.crankCenterY - 0.435, 0);
-    s3Block.group.add(oilFluid);
-    this.oilFluidMesh = oilFluid;
+      sumpFlange.position.set(0, this.crankCenterY - 0.29, 0);
+      s3Block.group.add(sumpFlange);
 
-    const oilFluidBack = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.135, oilWindowLen), oilFluidMat);
-    oilFluidBack.position.set(-(blockWidth * 0.476), this.crankCenterY - 0.435, 0);
-    s3Block.group.add(oilFluidBack);
+      const sumpBoltCount = Math.max(4, pairs + 1);
+      for (let bi = 0; bi < sumpBoltCount; bi++) {
+        const bz = -engineLength * 0.44 + (bi / (sumpBoltCount - 1)) * engineLength * 0.88;
+        for (const sx of [-1, 1]) {
+          const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.032, 6), machinedSteelMat);
+          bolt.position.set(sx * blockWidth * 0.49, this.crankCenterY - 0.275, bz);
+          s3Block.group.add(bolt);
+        }
+      }
+
+      // Bottom cast-aluminum cooling fins under oil pan + brass drain plug
+      for (let fi = -2; fi <= 2; fi++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.04, engineLength * 0.88), intakeMat);
+        fin.position.set(fi * (blockWidth * 0.16), this.crankCenterY - 0.57, 0);
+        s3Block.group.add(fin);
+      }
+      const drainPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.04, 6), bronzeBearingMat);
+      drainPlug.rotation.z = Math.PI / 2;
+      drainPlug.position.set(blockWidth * 0.48, this.crankCenterY - 0.51, -engineLength * 0.34);
+      s3Block.group.add(drainPlug);
+
+      const oilWindowLen = engineLength * 0.68;
+      for (const sx of [-1, 1]) {
+        const bezel = new THREE.Mesh(
+          new THREE.BoxGeometry(0.032, 0.19, oilWindowLen + 0.07),
+          forgedCrankMat
+        );
+        bezel.position.set(sx * (blockWidth * 0.472), this.crankCenterY - 0.435, 0);
+        s3Block.group.add(bezel);
+      }
+      const oilFluid = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.135, oilWindowLen), oilFluidMat);
+      oilFluid.position.set(blockWidth * 0.476, this.crankCenterY - 0.435, 0);
+      s3Block.group.add(oilFluid);
+      this.oilFluidMesh = oilFluid;
+
+      const oilFluidBack = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.135, oilWindowLen), oilFluidMat);
+      oilFluidBack.position.set(-(blockWidth * 0.476), this.crankCenterY - 0.435, 0);
+      s3Block.group.add(oilFluidBack);
+    }
 
     // Helper for crisp anodized AN hex fittings at hydraulic line ports
     const addAnFitting = (parent: THREE.Group, pos: THREE.Vector3, rotZ = 0, rotX = 0, mat = bronzeBearingMat) => {
@@ -1117,22 +1184,24 @@ export class EngineScene3D {
     this.oilLineMat = oilLineMat;
 
     // Spin-on oil filter canister with machined sandwich adapter plate & grip flutes
-    const oilFilter = new THREE.Group();
-    oilFilter.position.set(blockWidth * 0.54, this.crankCenterY - 0.24, engineLength * 0.36);
-    const sandwich = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.055, 18), machinedSteelMat);
-    sandwich.rotation.z = Math.PI / 2;
-    sandwich.position.x = -0.11;
-    const filterBody = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.108, 0.24, 18), intakeMat);
-    filterBody.rotation.z = Math.PI / 2;
-    filterBody.position.x = 0.03;
-    const filterBand = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.05, 18), oilFluidMat);
-    filterBand.rotation.z = Math.PI / 2;
-    filterBand.position.x = 0.05;
-    const filterEnd = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.108, 0.03, 12), intakeMat);
-    filterEnd.rotation.z = Math.PI / 2;
-    filterEnd.position.x = 0.16;
-    oilFilter.add(sandwich, filterBody, filterBand, filterEnd);
-    s3Block.group.add(oilFilter);
+    if (!isRadial) {
+      const oilFilter = new THREE.Group();
+      oilFilter.position.set(blockWidth * 0.54, this.crankCenterY - 0.24, engineLength * 0.36);
+      const sandwich = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.055, 18), machinedSteelMat);
+      sandwich.rotation.z = Math.PI / 2;
+      sandwich.position.x = -0.11;
+      const filterBody = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.108, 0.24, 18), intakeMat);
+      filterBody.rotation.z = Math.PI / 2;
+      filterBody.position.x = 0.03;
+      const filterBand = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.05, 18), oilFluidMat);
+      filterBand.rotation.z = Math.PI / 2;
+      filterBand.position.x = 0.05;
+      const filterEnd = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.108, 0.03, 12), intakeMat);
+      filterEnd.rotation.z = Math.PI / 2;
+      filterEnd.position.x = 0.16;
+      oilFilter.add(sandwich, filterBody, filterBand, filterEnd);
+      s3Block.group.add(oilFilter);
+    }
 
     const braidedCollarMat = new THREE.MeshStandardMaterial({
       color: '#9aa3b0',
@@ -1207,7 +1276,11 @@ export class EngineScene3D {
       metalness: 0.14,
     });
 
-    const tankX = blockWidth * 0.5 + 1.05;
+    const tankX = isRadial
+      ? headBaseDist + 1.35
+      : config.layout === 'boxer'
+      ? headBaseDist + 1.15
+      : blockWidth * 0.5 + 1.05;
     const tankZ = -engineLength * 0.32;
     // Solid anodized aluminum cylindrical reservoir body
     const tankBody = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.72, 24), fuelFrameMat);
@@ -1264,30 +1337,33 @@ export class EngineScene3D {
     addAnFitting(s5Induction.group, new THREE.Vector3(tankX, 0.95, tankZ), 0, 0, fuelTankFluidMat);
     addAnFitting(s5Induction.group, new THREE.Vector3(fuelEndX, fuelRailWorldY, engineLength * 0.22), 0, Math.PI / 2, fuelTankFluidMat);
 
-    // Lower block ribs framing crankshaft (cutaway sides leave pistons clearly visible!)
-    for (const sz of [-1, 1]) {
-      const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(blockWidth, 0.44, 0.12), blockMat);
-      bulkhead.position.set(0, this.crankCenterY - 0.08, sz * (engineLength * 0.5));
-      bulkhead.castShadow = true;
-      s3Block.group.add(bulkhead);
-    }
+    // Lower block ribs framing crankshaft & side stand rails (skipped on Radial star engines)
+    if (!isRadial) {
+      for (const sz of [-1, 1]) {
+        const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(blockWidth, 0.44, 0.12), blockMat);
+        bulkhead.position.set(0, this.crankCenterY - 0.08, sz * (engineLength * 0.5));
+        bulkhead.castShadow = true;
+        s3Block.group.add(bulkhead);
+      }
 
-    // Side structural rails for dyno stand mount
-    for (const sx of [-1, 1]) {
-      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, engineLength), blockMat);
-      sideRail.position.set(sx * (blockWidth * 0.5 + 0.02), this.crankCenterY - 0.16, 0);
-      s3Block.group.add(sideRail);
+      for (const sx of [-1, 1]) {
+        const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, engineLength), blockMat);
+        sideRail.position.set(sx * (blockWidth * 0.5 + 0.02), this.crankCenterY - 0.16, 0);
+        s3Block.group.add(sideRail);
+      }
     }
 
     // ---- STAGE 4 & 5: Per-Bank Cylinder Heads, Cams, Valve Covers, Intake & Exhaust ----
     const uniqueBanks = Array.from(new Set(specs.map((s) => s.bank)));
-    const bankLen = pairs * cylSpacing + 0.18;
+    const bankLen = isRadial ? boreScale * 2.1 : pairs * cylSpacing + 0.18;
 
     for (const bank of uniqueBanks) {
       const bankSpecs = specs.filter((s) => s.bank === bank);
       const bankAngleRad = bankSpecs[0].bankAngleRad;
-      const bankSign = bank === 0 ? -1 : 1;
+      const bankSign = bankAngleRad < 0 ? -1 : 1;
       const isSingleBank = uniqueBanks.length === 1;
+      const isFirstBank = bank === uniqueBanks[0];
+      const isLastBank = bank === uniqueBanks[uniqueBanks.length - 1];
 
       // Head Group
       const headRoot = new THREE.Group();
@@ -1295,18 +1371,88 @@ export class EngineScene3D {
       headRoot.rotation.z = -bankAngleRad;
       s4Head.group.add(headRoot);
 
+      if (isRadial) {
+        // Classic air-cooled finned single-cylinder radial aero head & rocker covers
+        const cz = bankSpecs[0].zOffsetIndex * cylSpacing;
+        for (let fi = 0; fi < 4; fi++) {
+          const finRadius = boreScale * (1.1 + fi * 0.035);
+          const fin = new THREE.Mesh(
+            new THREE.CylinderGeometry(finRadius, finRadius, 0.028, 22),
+            fi === 0 ? intakeMat : headMat
+          );
+          fin.position.set(0, headBaseDist - 0.18 + fi * 0.068, cz);
+          headRoot.add(fin);
+        }
+        const capHead = new THREE.Mesh(
+          new THREE.CylinderGeometry(boreScale * 1.1, boreScale * 1.16, 0.24, 18),
+          headMat
+        );
+        capHead.position.set(0, headBaseDist + 0.15, cz);
+        capHead.castShadow = true;
+        headRoot.add(capHead);
+
+        // Twin angled rocker boxes protruding clearly past the cooling fin silhouette
+        for (const sx of [-1, 1]) {
+          const rocker = new THREE.Mesh(
+            new THREE.BoxGeometry(boreScale * 0.84, 0.2, boreScale * 1.24),
+            valveCoverMat
+          );
+          rocker.position.set(sx * boreScale * 0.66, headBaseDist + 0.34, cz);
+          rocker.rotation.z = sx * -0.22;
+          headRoot.add(rocker);
+        }
+
+        // Spark plug / diesel injector protruding from center of radial head
+        const plug = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.032, 0.04, 0.16, 10),
+          isDiesel ? machinedSteelMat : porcelainMat
+        );
+        plug.position.set(0, headBaseDist + 0.34, cz);
+        headRoot.add(plug);
+
+        // Swept rearward radial exhaust stack
+        const exStackCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(boreScale * 0.92, headBaseDist + 0.04, cz),
+          new THREE.Vector3(boreScale * 1.12, headBaseDist - 0.08, cz - 0.28),
+          new THREE.Vector3(boreScale * 0.98, headBaseDist - 0.12, cz - 0.65),
+        ]);
+        const exStack = new THREE.Mesh(
+          new THREE.TubeGeometry(exStackCurve, 12, 0.056, 10, false),
+          exhaustMat
+        );
+        const exhRoot = new THREE.Group();
+        exhRoot.position.set(0, this.crankCenterY, 0);
+        exhRoot.rotation.z = -bankAngleRad;
+        exhRoot.add(exStack);
+        s5Induction.group.add(exhRoot);
+
+        // Animated intake/exhaust valves per radial cylinder
+        const rig = this.cylinderRigs.find((r) => r.index === bankSpecs[0].index);
+        if (rig) {
+          const vIn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.06, 0.22, 10), machinedSteelMat);
+          vIn.position.set(-boreScale * 0.42, headBaseDist + 0.06, cz);
+          const vEx = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.06, 0.22, 10), exhaustMat);
+          vEx.position.set(boreScale * 0.42, headBaseDist + 0.06, cz);
+          headRoot.add(vIn, vEx);
+          rig.intakeValve = vIn;
+          rig.exhaustValve = vEx;
+        }
+        continue;
+      }
+
+      const headWidthFactor = isW ? 2.05 : isVr ? 2.15 : 2.7;
       const headPlate = new THREE.Mesh(
-        new THREE.BoxGeometry(boreScale * 2.7, 0.22, bankLen),
+        new THREE.BoxGeometry(boreScale * headWidthFactor, 0.22, bankLen),
         headMat
       );
       headPlate.position.y = headBaseDist + 0.11;
       headPlate.castShadow = true;
       headRoot.add(headPlate);
 
-      // Overhead camshafts (1 for SOHC, 2 for DOHC)
-      const camCount = config.valvetrain === 'sohc_2v' ? 1 : 2;
+      // Overhead camshafts (1 for SOHC / narrow W banks, 2 for DOHC)
+      const camCount = config.valvetrain === 'sohc_2v' || isW ? 1 : 2;
       for (let c = 0; c < camCount; c++) {
-        const cx = camCount === 1 ? 0 : c === 0 ? -boreScale * 0.58 : boreScale * 0.58;
+        const cx = camCount === 1 ? 0 : c === 0 ? -boreScale * 0.52 : boreScale * 0.52;
         const camGroup = new THREE.Group();
         camGroup.position.set(cx, headBaseDist + 0.34, 0);
         const camRod = new THREE.Mesh(
@@ -1350,7 +1496,7 @@ export class EngineScene3D {
       }
 
       // Sculpted Beveled Motorsport Valve Cover (rounded cast cam ridges + oil filler cap + socket bolts!)
-      const vcW = boreScale * 2.38;
+      const vcW = boreScale * (isW ? 1.85 : isVr ? 1.92 : 2.38);
       const vcHalf = vcW * 0.5;
       const vcProfile = new THREE.Shape();
       vcProfile.moveTo(-vcHalf, 0);
@@ -1389,7 +1535,7 @@ export class EngineScene3D {
       }
 
       // Billet oil filler cap on bank 0 front end
-      if (bank === uniqueBanks[0]) {
+      if (isFirstBank) {
         const capGrp = new THREE.Group();
         capGrp.position.set(-vcHalf * 0.56, headBaseDist + 0.585, bankLen * 0.34);
         const capNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.045, 14), forgedCrankMat);
@@ -1404,7 +1550,6 @@ export class EngineScene3D {
 
       // Braided Ignition Loom (Petrol) OR High-Pressure Common-Rail Manifold + Stainless Hardlines (Diesel)
       if (isDiesel) {
-        // Gunmetal machined high-pressure common rail with emerald pressure sensor & end caps
         const commonRail = new THREE.Mesh(
           new THREE.CylinderGeometry(0.04, 0.04, bankLen - 0.14, 14),
           forgedCrankMat
@@ -1425,7 +1570,6 @@ export class EngineScene3D {
         railSensor.position.set(boreScale * 0.42, headBaseDist + 0.69, bankLen * 0.5 - 0.04);
         headRoot.add(commonRail, railBand, railSensor);
       } else {
-        // Braided black COP ignition wiring loom running down the central valley
         const loom = new THREE.Mesh(
           new THREE.CylinderGeometry(0.02, 0.02, bankLen - 0.16, 10),
           intakeMat
@@ -1439,7 +1583,6 @@ export class EngineScene3D {
         const cz = s.zOffsetIndex * cylSpacing;
 
         if (!isDiesel) {
-          // PETROL: Realistic low-profile Coil-On-Plug (COP) pack + seated ceramic insulator neck
           const plugGrp = new THREE.Group();
           plugGrp.position.set(0, headBaseDist + 0.525, cz);
           const wellSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.032, 12), forgedCrankMat);
@@ -1456,7 +1599,6 @@ export class EngineScene3D {
           plugGrp.add(wellSeat, ceramic, copBoot, copTop, copAccent, copPlug);
           headRoot.add(plugGrp);
         } else {
-          // DIESEL: Machined steel solenoid injector + curved stainless high-pressure hardline to common rail
           const injGrp = new THREE.Group();
           injGrp.position.set(0, headBaseDist + 0.525, cz);
           const seatCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.056, 0.035, 12), copperGasketMat);
@@ -1467,7 +1609,6 @@ export class EngineScene3D {
           const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 6), bronzeBearingMat);
           nut.position.set(0.035, 0.15, 0);
           nut.rotation.z = Math.PI / 2;
-          // Curved stainless steel hardline looping from rail to injector nut
           const hardlineCurve = new THREE.CatmullRomCurve3([
             new THREE.Vector3(boreScale * 0.42, 0.165, 0),
             new THREE.Vector3(boreScale * 0.31, 0.23, 0),
@@ -1482,7 +1623,7 @@ export class EngineScene3D {
         }
 
         // Animated intake/exhaust valve pair per cylinder
-        const rig = this.cylinderRigs.find((r) => r.zPos === cz && r.bankAngleRad === s.bankAngleRad);
+        const rig = this.cylinderRigs.find((r) => r.index === s.index);
         if (rig) {
           const vIn = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.068, 0.24, 10), machinedSteelMat);
           vIn.position.set(-boreScale * 0.45, headBaseDist + 0.06, cz);
@@ -1496,10 +1637,14 @@ export class EngineScene3D {
         // Head deck perimeter studs for mechanical realism
         for (const sx of [-1, 1]) {
           const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.045, 6), bronzeBearingMat);
-          stud.position.set(sx * boreScale * 1.12, headBaseDist + 0.24, cz);
+          stud.position.set(sx * boreScale * (isW ? 0.92 : 1.12), headBaseDist + 0.24, cz);
           headRoot.add(stud);
         }
       }
+
+      // Skip outer exhaust header tubes for inner W banks (route outer banks cleanly)
+      const isInnerWBank = isW && !isFirstBank && !isLastBank;
+      if (isInnerWBank) continue;
 
       // Exhaust Headers (curved stainless/heat-glowing runners!)
       const exhRoot = new THREE.Group();
@@ -1512,25 +1657,23 @@ export class EngineScene3D {
       const collectorX = exSide * (boreScale * 2.55);
       const collectorY = headBaseDist - 0.52;
 
-      // Bolted Exhaust Header Flange Plate visibly seated along cylinder head exhaust face
       const exhFlange = new THREE.Mesh(
         new THREE.BoxGeometry(0.065, 0.155, bankLen - 0.12),
         forgedCrankMat
       );
-      exhFlange.position.set(exSide * (boreScale * 1.385), headBaseDist + 0.11, 0);
+      exhFlange.position.set(exSide * (boreScale * (isW || isVr ? 1.12 : 1.385)), headBaseDist + 0.11, 0);
       exhRoot.add(exhFlange);
 
       for (const s of bankSpecs) {
         const cz = s.zOffsetIndex * cylSpacing;
-        // Two hex flange nuts bolting each exhaust runner solidly onto the head!
         for (const nz of [-0.088, 0.088]) {
           const fnut = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.044, 6), bronzeBearingMat);
           fnut.rotation.z = Math.PI / 2;
-          fnut.position.set(exSide * (boreScale * 1.435), headBaseDist + 0.11, cz + nz);
+          fnut.position.set(exSide * (boreScale * (isW || isVr ? 1.17 : 1.435)), headBaseDist + 0.11, cz + nz);
           exhRoot.add(fnut);
         }
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(exSide * boreScale * 1.39, headBaseDist + 0.11, cz),
+          new THREE.Vector3(exSide * boreScale * (isW || isVr ? 1.12 : 1.39), headBaseDist + 0.11, cz),
           new THREE.Vector3(exSide * (boreScale * 2.25 + (config.exhaust === 'equal_length' ? 0.25 : 0)), headBaseDist + 0.02, cz),
           new THREE.Vector3(collectorX, collectorY + 0.16, cz * 0.72 + collectorZ * 0.28),
           new THREE.Vector3(collectorX, collectorY - 0.08, collectorZ - 0.28),
@@ -1541,7 +1684,6 @@ export class EngineScene3D {
         exhRoot.add(tube);
       }
 
-      // Exhaust collector pipe exiting rearward + merge cone
       const collectorCone = new THREE.Mesh(
         new THREE.CylinderGeometry(0.115, 0.088, 0.24, 14),
         exhaustMat
@@ -1558,7 +1700,7 @@ export class EngineScene3D {
       tailPipe.position.set(collectorX, collectorY - 0.08, -bankLen * 0.52);
       exhRoot.add(tailPipe);
 
-      if (bank === uniqueBanks[0]) {
+      if (isFirstBank) {
         this.exhaustTipPos.set(
           collectorX * Math.cos(bankAngleRad),
           this.crankCenterY + (collectorY - 0.08) * Math.cos(bankAngleRad) - collectorX * Math.sin(bankAngleRad),
@@ -1566,8 +1708,11 @@ export class EngineScene3D {
         );
       }
 
-      // Turbocharger snail positioned cleanly at rear exhaust collector so front cutaway cylinders stay visible
-      if ((config.aspiration === 'turbo' && bank === 0) || config.aspiration === 'twin_turbo') {
+      // Turbocharger snail positioned cleanly on outer rear exhaust collectors (max 1 for single, 2 for twin!)
+      if (
+        (config.aspiration === 'turbo' && isFirstBank) ||
+        (config.aspiration === 'twin_turbo' && (isFirstBank || isLastBank))
+      ) {
         const turbo = new THREE.Group();
         turbo.position.set(collectorX + exSide * 0.12, collectorY + 0.04, -bankLen * 0.36);
         const hotSide = new THREE.Mesh(
@@ -1598,7 +1743,7 @@ export class EngineScene3D {
             new THREE.CylinderGeometry(0.11, 0.075, 0.34, 14, 1, false),
             machinedSteelMat
           );
-          stack.position.set(inSide * boreScale * 1.15, headBaseDist + 0.38, s.zOffsetIndex * cylSpacing);
+          stack.position.set(inSide * boreScale * (isW || isVr ? 0.85 : 1.15), headBaseDist + 0.38, s.zOffsetIndex * cylSpacing);
           stack.rotation.z = inSide * -0.35;
           exhRoot.add(stack);
         }
@@ -1607,20 +1752,41 @@ export class EngineScene3D {
 
     // Seated center intake manifold / supercharger / turbo plenum with drive belt!
     const vHalfRad = config.layout === 'v' ? ((config.bankAngleDeg || 90) * Math.PI) / 360 : 0;
-    const valleyY =
-      config.layout === 'v'
-        ? this.crankCenterY + Math.cos(vHalfRad) * (headBaseDist + 0.1) + 0.18
-        : config.layout === 'boxer'
-        ? this.crankCenterY + 0.72
-        : this.crankCenterY + headBaseDist + 0.25;
+    const valleyY = isRadial
+      ? this.crankCenterY
+      : isW
+      ? this.crankCenterY + headBaseDist * 0.945 + 0.44
+      : isVr
+      ? this.crankCenterY + headBaseDist + 0.42
+      : config.layout === 'v'
+      ? this.crankCenterY + Math.cos(vHalfRad) * (headBaseDist + 0.1) + 0.18
+      : config.layout === 'boxer'
+      ? this.crankCenterY + 0.72
+      : this.crankCenterY + headBaseDist + 0.25;
 
-    if (config.aspiration === 'supercharger') {
+    if (isRadial) {
+      // Rear-mounted centrifugal supercharger / collector diffuser drum on radial engines
+      const drum = new THREE.Mesh(
+        new THREE.CylinderGeometry(headBaseDist * 0.42, headBaseDist * 0.48, 0.28, 24),
+        config.aspiration === 'na' ? intakeMat : machinedSteelMat
+      );
+      drum.rotation.x = Math.PI / 2;
+      drum.position.set(0, this.crankCenterY, -engineLength * 0.42);
+      s5Induction.group.add(drum);
+      if (config.aspiration !== 'na') {
+        const imp = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 12), bronzeBearingMat);
+        imp.rotation.x = Math.PI / 2;
+        imp.position.set(0, this.crankCenterY, engineLength * 0.42);
+        s5Induction.group.add(imp);
+        this.turboSpinners.push(imp);
+      }
+    } else if (config.aspiration === 'supercharger') {
       const blower = new THREE.Group();
       blower.position.set(0, valleyY, 0);
 
       // Intake manifold valley base anchoring blower solidly to cylinder heads
       const manifoldBase = new THREE.Mesh(
-        new THREE.BoxGeometry(config.layout === 'v' ? 0.92 : 0.62, 0.36, engineLength * 0.78),
+        new THREE.BoxGeometry(config.layout === 'v' || isW ? 0.92 : 0.62, 0.36, engineLength * 0.78),
         intakeMat
       );
       manifoldBase.position.y = -0.18;
@@ -1681,12 +1847,12 @@ export class EngineScene3D {
         0
       );
       const neck = new THREE.Mesh(
-        new THREE.BoxGeometry(config.layout === 'v' ? 0.85 : 0.42, 0.22, engineLength * 0.62),
+        new THREE.BoxGeometry(config.layout === 'v' || isW ? 0.85 : 0.42, isW ? 0.46 : 0.22, engineLength * 0.62),
         headMat
       );
       neck.position.set(
         config.layout === 'inline' ? -boreScale * 1.45 : 0,
-        valleyY - 0.1,
+        valleyY - (isW ? 0.18 : 0.1),
         0
       );
       s5Induction.group.add(plenum, neck);

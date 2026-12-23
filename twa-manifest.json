@@ -1,0 +1,42 @@
+{
+  "packageId": "com.forgeblock.enginebuilder",
+  "host": "ais-pre-pz7ac3d7tx42yorgexu45y-649965479419.asia-east1.run.app",
+  "name": "ForgeBlock — 3D Engine Builder & Dyno",
+  "launcherName": "ForgeBlock",
+  "display": "standalone",
+  "themeColor": "#10151b",
+  "themeColorDark": "#0e1217",
+  "navigationColor": "#0e1217",
+  "navigationColorDark": "#0e1217",
+  "navigationDividerColor": "#1e2631",
+  "navigationDividerColorDark": "#1e2631",
+  "backgroundColor": "#10151b",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-pz7ac3d7tx42yorgexu45y-649965479419.asia-east1.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-pz7ac3d7tx42yorgexu45y-649965479419.asia-east1.run.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "forgeblock"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-pz7ac3d7tx42yorgexu45y-649965479419.asia-east1.run.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "minSdkVersion": 24,
+  "orientation": "landscape",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}

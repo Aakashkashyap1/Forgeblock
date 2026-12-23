@@ -1,4 +1,4 @@
-export type EngineLayout = 'inline' | 'v' | 'boxer';
+export type EngineLayout = 'inline' | 'v' | 'boxer' | 'w' | 'vr' | 'radial';
 
 export type PistonDesign = 'flat_cast' | 'dish_forged' | 'dome_billet' | 'ceramic_race';
 
@@ -26,8 +26,8 @@ export interface EngineConfig {
   subtitle: string;
   fuelType: FuelType;
   layout: EngineLayout;
-  cylinders: number; // 1, 2, 3, 4, 5, 6, 8, 10, 12
-  bankAngleDeg: number; // 0 for inline, 60/90 for V, 180 for boxer
+  cylinders: number; // 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24
+  bankAngleDeg: number; // 0 for inline, 15 for vr, 45/60/72/90/120 for v, 72 for w, 180 for boxer, 360 for radial
   boreMm: number; // 65..112
   strokeMm: number; // 55..112
   pistonDesign: PistonDesign;

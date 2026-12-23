@@ -132,14 +132,21 @@ export class EngineAudio {
     }
 
     const now = this.ctx.currentTime;
-    // Firing frequency = (RPM / 60) * (cylinders / 2) for 4-stroke engine
-    const firingFreq = Math.max(18, (rpm / 60) * (config.cylinders / 2));
-    // Slight rumble modulation character for boxer / crossplane V8 / diesel clatter
+    // Firing frequency = (RPM / 60) * (cylinders / 2) for 4-stroke engine (capped softly for 16-24 cyl harmony)
+    const rawFreq = (rpm / 60) * (Math.min(config.cylinders, 16) / 2);
+    const firingFreq = Math.max(18, rawFreq);
+    // Rumble modulation character for Flat/Boxer, VR, W, Radial, crossplane V8 & diesel clatter
     const isDiesel = config.fuelType === 'diesel';
     const rumbleOffset = isDiesel
       ? 0.78
       : config.layout === 'boxer'
       ? 0.5
+      : config.layout === 'radial'
+      ? 0.62
+      : config.layout === 'vr'
+      ? 0.88
+      : config.layout === 'w'
+      ? 0.96
       : config.crankPlane === 'crossplane' && config.cylinders === 8
       ? 0.92
       : 1.0;

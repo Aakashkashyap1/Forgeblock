@@ -173,7 +173,7 @@ export function calcKw(torqueNm: number, rpm: number): number {
 
 export interface CylinderGeometrySpec {
   index: number;
-  bank: 0 | 1; // 0 = left/only bank, 1 = right bank
+  bank: number; // 0 = left/only bank, 1..N = additional banks (W has 3-4 banks, Radial has 1 per spoke)
   zOffsetIndex: number; // axial position along crank
   bankAngleRad: number; // 0 = vertical up (+Y), +angle leans right (+X), -angle leans left (-X)
   crankThrowRad: number; // crank pin angular offset
@@ -182,24 +182,69 @@ export interface CylinderGeometrySpec {
 
 /**
  * Computes physically grounded crank throw angles and 4-stroke firing timing
- * for Inline, V, and Boxer engines across 1..12 cylinders.
+ * for Straight (inline), V, Flat (boxer), W, VR, and Radial engines across 1..24 cylinders.
  */
 export function getCylinderLayoutSpecs(config: EngineConfig): CylinderGeometrySpec[] {
   const n = config.cylinders;
-  const isTwoBank = config.layout === 'v' || config.layout === 'boxer';
-  const bankHalfRad =
-    config.layout === 'inline'
-      ? 0
-      : config.layout === 'boxer'
-      ? PI / 2
-      : ((config.bankAngleDeg || 90) * PI) / 360;
-
-  // Firing interval across 720 degrees
   const intervalDeg = 720 / n;
   const specs: CylinderGeometrySpec[] = [];
 
-  if (!isTwoBank) {
-    // Authentic crank throws for inline engines
+  if (config.layout === 'radial') {
+    const isTwinRow = n > 9;
+    const rows = isTwinRow ? 2 : 1;
+    const perRow = Math.ceil(n / rows);
+    for (let i = 0; i < n; i++) {
+      const rowIdx = Math.floor(i / perRow);
+      const colIdx = i % perRow;
+      const rowPhase = rowIdx === 1 ? PI / perRow : 0;
+      const bankAngleRad = (colIdx * (2 * PI)) / perRow + rowPhase;
+      const crankThrowRad = rowIdx * PI;
+      const fireOrderStep = (colIdx * 2 + (colIdx >= Math.ceil(perRow / 2) ? 1 : 0)) % perRow;
+      const firingAngleDeg = ((fireOrderStep * rows + rowIdx) * intervalDeg) % 720;
+      specs.push({
+        index: i,
+        bank: i,
+        zOffsetIndex: isTwinRow ? (rowIdx === 0 ? 0.56 : -0.56) : 0,
+        bankAngleRad,
+        crankThrowRad,
+        firingAngleDeg,
+      });
+    }
+    return specs;
+  }
+
+  if (config.layout === 'w') {
+    const bankAnglesDeg = n === 18 ? [-60, 0, 60] : [-58, -19, 19, 58];
+    const bankCount = bankAnglesDeg.length;
+    const rows = Math.ceil(n / bankCount);
+    let rowThrowsDeg: number[] = [];
+    if (rows === 1) rowThrowsDeg = [0];
+    else if (rows === 2) rowThrowsDeg = [0, 180];
+    else if (rows === 3) rowThrowsDeg = [0, 120, 240];
+    else if (rows === 4) rowThrowsDeg = [0, 90, 270, 180];
+    else if (rows === 5) rowThrowsDeg = [0, 144, 288, 72, 216];
+    else rowThrowsDeg = [0, 120, 240, 240, 120, 0];
+
+    for (let i = 0; i < n; i++) {
+      const rowIdx = Math.floor(i / bankCount);
+      const bank = i % bankCount;
+      const bankAngleRad = (bankAnglesDeg[bank] * PI) / 180;
+      const baseThrow = rowThrowsDeg[rowIdx] ?? rowIdx * (360 / rows);
+      const zStagger = (bank - (bankCount - 1) / 2) * 0.14;
+      specs.push({
+        index: i,
+        bank,
+        zOffsetIndex: rowIdx - (rows - 1) / 2 + zStagger,
+        bankAngleRad,
+        crankThrowRad: (baseThrow * PI) / 180,
+        firingAngleDeg: ((rowIdx * bankCount + bank) * intervalDeg) % 720,
+      });
+    }
+    return specs;
+  }
+
+  if (config.layout === 'inline') {
+    // Authentic crank throws for Straight/Inline engines (1..12 cylinders)
     let throwsDeg: number[] = [];
     let fireOrder: number[] = [];
     if (n === 1) {
@@ -217,10 +262,19 @@ export function getCylinderLayoutSpecs(config: EngineConfig): CylinderGeometrySp
     } else if (n === 5) {
       throwsDeg = [0, 144, 288, 72, 216];
       fireOrder = [0, 1, 3, 4, 2]; // 1-2-4-5-3
-    } else {
-      // Inline 6
+    } else if (n === 6) {
       throwsDeg = [0, 120, 240, 240, 120, 0];
       fireOrder = [0, 4, 2, 5, 1, 3]; // 1-5-3-6-2-4
+    } else if (n === 8) {
+      // Classic Straight-8: two split-four planes at 90°
+      throwsDeg = [0, 180, 90, 270, 270, 90, 180, 0];
+      fireOrder = [0, 5, 1, 4, 7, 2, 6, 3];
+    } else if (n === 10) {
+      throwsDeg = [0, 144, 288, 72, 216, 216, 72, 288, 144, 0];
+      fireOrder = [0, 5, 1, 6, 3, 8, 4, 9, 2, 7];
+    } else {
+      throwsDeg = Array.from({ length: n }, (_, idx) => (idx * 360) / n);
+      fireOrder = Array.from({ length: n }, (_, idx) => (idx * 2) % n);
     }
 
     for (let i = 0; i < n; i++) {
@@ -230,14 +284,21 @@ export function getCylinderLayoutSpecs(config: EngineConfig): CylinderGeometrySp
         bank: 0,
         zOffsetIndex: i - (n - 1) / 2,
         bankAngleRad: 0,
-        crankThrowRad: (throwsDeg[i] * PI) / 180,
+        crankThrowRad: ((throwsDeg[i] ?? 0) * PI) / 180,
         firingAngleDeg: (orderPos >= 0 ? orderPos : i) * intervalDeg,
       });
     }
     return specs;
   }
 
-  // Two-bank (V or Boxer)
+  // Two-bank (V, Flat/Boxer, or narrow-angle VR)
+  const bankHalfRad =
+    config.layout === 'boxer'
+      ? PI / 2
+      : config.layout === 'vr'
+      ? (15 * PI) / 360
+      : ((config.bankAngleDeg || 90) * PI) / 360;
+
   const pairs = Math.ceil(n / 2);
   let pairThrowsDeg: number[] = [];
   if (pairs === 1) pairThrowsDeg = [0];
@@ -246,11 +307,12 @@ export function getCylinderLayoutSpecs(config: EngineConfig): CylinderGeometrySp
   else if (pairs === 4) {
     pairThrowsDeg = config.crankPlane === 'flatplane' ? [0, 180, 180, 0] : [0, 90, 270, 180];
   } else if (pairs === 5) pairThrowsDeg = [0, 144, 288, 72, 216];
-  else pairThrowsDeg = [0, 120, 240, 240, 120, 0];
+  else if (pairs === 6) pairThrowsDeg = [0, 120, 240, 240, 120, 0];
+  else pairThrowsDeg = Array.from({ length: pairs }, (_, idx) => (idx * 360) / pairs);
 
   for (let i = 0; i < n; i++) {
     const pairIdx = Math.floor(i / 2);
-    const bank: 0 | 1 = (i % 2) as 0 | 1;
+    const bank: number = i % 2;
     const bankAngleRad = bank === 0 ? -bankHalfRad : bankHalfRad;
     let crankThrowDeg = pairThrowsDeg[pairIdx] ?? pairIdx * (360 / pairs);
 
@@ -259,12 +321,16 @@ export function getCylinderLayoutSpecs(config: EngineConfig): CylinderGeometrySp
       crankThrowDeg = (crankThrowDeg + 180) % 360;
     }
 
-    const firingAngleDeg = ((pairIdx * 2 + bank) * intervalDeg + (bank === 1 && config.bankAngleDeg === 60 ? 60 : 0)) % 720;
+    const firingAngleDeg =
+      ((pairIdx * 2 + bank) * intervalDeg + (bank === 1 && config.bankAngleDeg === 60 ? 60 : 0)) % 720;
 
     specs.push({
       index: i,
       bank,
-      zOffsetIndex: pairIdx - (pairs - 1) / 2 + (bank === 1 && config.layout === 'v' ? 0.16 : 0),
+      zOffsetIndex:
+        config.layout === 'vr'
+          ? (i - (n - 1) / 2) * 0.62
+          : pairIdx - (pairs - 1) / 2 + (bank === 1 && config.layout === 'v' ? 0.16 : 0),
       bankAngleRad,
       crankThrowRad: (crankThrowDeg * PI) / 180,
       firingAngleDeg,
@@ -405,7 +471,7 @@ export function calcTorqueAtRpm(
       : 1.09;
 
   // Cylinder surface-area/friction efficiency (multi-cylinders rev freer per liter)
-  const cylBonus = 0.94 + Math.min(config.cylinders, 12) * 0.011;
+  const cylBonus = 0.94 + Math.min(config.cylinders, 24) * 0.008;
 
   // Base naturally aspirated torque (diesels generate higher low-end MEP via lean high-CR combustion)
   const baseFactor = config.fuelType === 'diesel' ? 98 : 108;
@@ -871,9 +937,15 @@ export function sanitizeEngineConfig(
   const bankAngleDeg =
     layout === 'inline'
       ? 0
+      : layout === 'vr'
+      ? 15
       : layout === 'boxer'
       ? 180
-      : clamp(Number(raw.bankAngleDeg ?? fallback.bankAngleDeg) || 90, 60, 90);
+      : layout === 'w'
+      ? 72
+      : layout === 'radial'
+      ? 360
+      : clamp(Number(raw.bankAngleDeg ?? fallback.bankAngleDeg) || 90, 45, 120);
 
   const fuelType: FuelType =
     raw.fuelType === 'diesel' ? 'diesel' : raw.fuelType === 'petrol' ? 'petrol' : fallback.fuelType || 'petrol';

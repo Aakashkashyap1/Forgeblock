@@ -1,4 +1,5 @@
 import { FolderOpen, Save, Trash2, X } from 'lucide-react';
+import { ENGINE_LAYOUT_META } from '../engine/presets';
 import type { SavedBuildRecord } from '../engine/types';
 
 interface GarageModalProps {
@@ -71,7 +72,7 @@ export function GarageModal({
                       {rec.engine.name}
                     </div>
                     <div className="text-[11px] font-mono-num text-slate-400">
-                      <span>{rec.engine.cylinders}-cyl {rec.engine.layout.toUpperCase()}</span>
+                      <span>{rec.engine.cylinders}-cyl {ENGINE_LAYOUT_META[rec.engine.layout]?.short.toUpperCase() ?? rec.engine.layout.toUpperCase()}</span>
                       <span className="mx-1.5 text-slate-600">·</span>
                       <span className="text-amber-400">{rec.peakHp} HP</span>
                       <span className="mx-1.5 text-slate-600">·</span>

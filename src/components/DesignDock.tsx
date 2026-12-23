@@ -1,8 +1,10 @@
 import {
   BLOCK_MATERIAL_META,
+  ENGINE_LAYOUT_META,
   ENGINE_PRESETS,
   PISTON_DESIGN_META,
   VALID_CYLINDER_COUNTS,
+  VALID_V_ANGLES,
   getAllowedLayoutsForCylinders,
 } from '../engine/presets';
 import type {
@@ -38,12 +40,30 @@ export function DesignDock({ config, dyno, onChange, onSelectPreset }: DesignDoc
         next.layout = valid[0];
       }
       if (next.layout === 'inline') next.bankAngleDeg = 0;
+      else if (next.layout === 'vr') next.bankAngleDeg = 15;
       else if (next.layout === 'boxer') next.bankAngleDeg = 180;
-      else if (next.bankAngleDeg === 0 || next.bankAngleDeg === 180) next.bankAngleDeg = 90;
+      else if (next.layout === 'w') next.bankAngleDeg = 72;
+      else if (next.layout === 'radial') next.bankAngleDeg = 360;
+      else if (!VALID_V_ANGLES.includes(next.bankAngleDeg as (typeof VALID_V_ANGLES)[number])) {
+        next.bankAngleDeg = 90;
+      }
     }
     if (key === 'layout') {
       const l = value as EngineLayout;
-      next.bankAngleDeg = l === 'inline' ? 0 : l === 'boxer' ? 180 : config.bankAngleDeg === 60 ? 60 : 90;
+      next.bankAngleDeg =
+        l === 'inline'
+          ? 0
+          : l === 'vr'
+          ? 15
+          : l === 'boxer'
+          ? 180
+          : l === 'w'
+          ? 72
+          : l === 'radial'
+          ? 360
+          : VALID_V_ANGLES.includes(config.bankAngleDeg as (typeof VALID_V_ANGLES)[number])
+          ? config.bankAngleDeg
+          : 90;
     }
     if (key === 'aspiration') {
       const asp = value as AspirationType;
@@ -121,17 +141,17 @@ export function DesignDock({ config, dyno, onChange, onSelectPreset }: DesignDoc
               ))}
             </div>
             <span className="font-mono-num text-slate-100 font-medium whitespace-nowrap">
-              {config.cylinders} · {config.layout.toUpperCase()} · {dyno.displacementL.toFixed(2)}L
+              {config.cylinders} · {ENGINE_LAYOUT_META[config.layout].short.toUpperCase()} · {dyno.displacementL.toFixed(2)}L
             </span>
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="grid grid-cols-8 gap-1">
             {VALID_CYLINDER_COUNTS.map((count) => (
               <button
                 key={count}
                 type="button"
                 aria-label={`Set ${count} cylinders`}
                 onClick={() => patch('cylinders', count)}
-                className={`px-2 py-1 text-[11px] font-mono-num rounded cursor-pointer transition-colors ${
+                className={`py-1 text-[10px] font-mono-num rounded cursor-pointer transition-colors ${
                   config.cylinders === count
                     ? 'bg-amber-500 text-slate-950 font-bold'
                     : 'bg-[#1c232e] text-slate-300 hover:bg-[#252f3d]'
@@ -141,35 +161,55 @@ export function DesignDock({ config, dyno, onChange, onSelectPreset }: DesignDoc
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1.5">
-            {(['inline', 'v', 'boxer'] as EngineLayout[]).map((layout) => {
+          <div className="grid grid-cols-3 gap-1">
+            {(['inline', 'v', 'boxer', 'w', 'vr', 'radial'] as EngineLayout[]).map((layout) => {
               const disabled = !allowedLayouts.includes(layout);
               return (
                 <button
                   key={layout}
                   type="button"
                   disabled={disabled}
+                  title={ENGINE_LAYOUT_META[layout].desc}
                   onClick={() => patch('layout', layout)}
-                  className={`flex-1 py-1 text-[11px] uppercase tracking-wider rounded transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                  className={`py-1 text-[10px] uppercase tracking-wider rounded transition-colors cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed ${
                     config.layout === layout
                       ? 'bg-slate-200 text-slate-950 font-semibold'
                       : 'bg-[#1c232e] text-slate-300 hover:bg-[#252f3d]'
                   }`}
                 >
-                  {layout === 'v' ? 'V-Block' : layout}
+                  {ENGINE_LAYOUT_META[layout].short}
                 </button>
               );
             })}
-            {config.layout === 'v' && config.cylinders === 8 && (
-              <button
-                type="button"
-                onClick={() => patch('crankPlane', config.crankPlane === 'flatplane' ? 'crossplane' : 'flatplane')}
-                className="px-2 py-1 text-[11px] bg-[#1c232e] hover:bg-[#252f3d] text-amber-300 rounded cursor-pointer whitespace-nowrap"
-              >
-                {config.crankPlane === 'flatplane' ? 'Flat' : 'Cross'}
-              </button>
-            )}
           </div>
+          {config.layout === 'v' && (
+            <div className="flex items-center gap-1 pt-0.5">
+              <span className="text-[10px] text-slate-400 mr-0.5 shrink-0">Angle</span>
+              {VALID_V_ANGLES.map((deg) => (
+                <button
+                  key={deg}
+                  type="button"
+                  onClick={() => patch('bankAngleDeg', deg)}
+                  className={`flex-1 py-0.5 text-[10px] font-mono-num rounded cursor-pointer transition-colors ${
+                    config.bankAngleDeg === deg
+                      ? 'bg-amber-500/90 text-slate-950 font-bold'
+                      : 'bg-[#1c232e] text-slate-300 hover:bg-[#252f3d]'
+                  }`}
+                >
+                  {deg}°
+                </button>
+              ))}
+              {config.cylinders === 8 && (
+                <button
+                  type="button"
+                  onClick={() => patch('crankPlane', config.crankPlane === 'flatplane' ? 'crossplane' : 'flatplane')}
+                  className="px-1.5 py-0.5 text-[10px] bg-[#1c232e] hover:bg-[#252f3d] text-amber-300 rounded cursor-pointer whitespace-nowrap"
+                >
+                  {config.crankPlane === 'flatplane' ? 'Flat' : 'Cross'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Col 2: Bore, Stroke & Compression */}

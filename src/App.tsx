@@ -53,6 +53,8 @@ import { DynoDock } from './components/DynoDock';
 import { EngineBlownModal } from './components/EngineBlownModal';
 import { GarageModal } from './components/GarageModal';
 import { LegalInfoModal, type LegalTab } from './components/LegalInfoModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { SpeedTestDock } from './components/SpeedTestDock';
 import { TitleOverlay } from './components/TitleOverlay';
 
@@ -732,7 +734,7 @@ export default function App() {
                   {engine.name}
                 </h1>
                 <span className="hidden md:inline text-[11px] font-mono-num text-slate-400 whitespace-nowrap">
-                  {engine.fuelType.toUpperCase()} · {engine.cylinders} cyl · {engine.layout.toUpperCase()} · {dyno.displacementL.toFixed(2)}L
+                  {engine.fuelType.toUpperCase()} · {engine.cylinders} cyl · {engine.layout === 'inline' ? 'STRAIGHT' : engine.layout === 'boxer' ? 'FLAT' : engine.layout === 'w' ? 'W-BLOCK' : engine.layout === 'v' ? `V ${engine.bankAngleDeg}°` : engine.layout.toUpperCase()} · {dyno.displacementL.toFixed(2)}L
                 </span>
               </div>
               <div className="flex items-center gap-3 sm:gap-4 sm:mt-1 font-mono-num shrink-0">
@@ -817,6 +819,8 @@ export default function App() {
               </nav>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                <PWAInstallButton />
+
                 <button
                   type="button"
                   tabIndex={-1}
@@ -1061,6 +1065,8 @@ export default function App() {
           onClose={() => setLegalModalTab(null)}
         />
       )}
+
+      <OfflineIndicator />
     </div>
   );
 }

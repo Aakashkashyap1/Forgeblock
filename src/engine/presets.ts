@@ -1,6 +1,7 @@
 import type {
   BuildStageMeta,
   EngineConfig,
+  EngineLayout,
   TransmissionConfig,
   TransmissionType,
 } from './types';
@@ -362,6 +363,182 @@ export const ENGINE_PRESETS: EngineConfig[] = [
     valveCoverColor: '#b45309',
     crankPlane: 'crossplane',
   },
+  {
+    id: 'i8-straight',
+    name: 'SilverArrow 4.0 Straight-8',
+    subtitle: 'Classic long-block inline-8 grand prix straight eight',
+    fuelType: 'petrol',
+    layout: 'inline',
+    cylinders: 8,
+    bankAngleDeg: 0,
+    boreMm: 82,
+    strokeMm: 94,
+    pistonDesign: 'dome_billet',
+    compressionRatio: 11.4,
+    aspiration: 'na',
+    boostPsi: 0,
+    blockMaterial: 'aluminum',
+    valvetrain: 'dohc_4v',
+    exhaust: 'equal_length',
+    redlineRpm: 7600,
+    blockColor: '#6a7480',
+    valveCoverColor: '#475569',
+    crankPlane: 'flatplane',
+  },
+  {
+    id: 'boxer-6',
+    name: 'Stuttgart 3.8 Flat-6',
+    subtitle: 'High-revving horizontally opposed naturally aspirated six',
+    fuelType: 'petrol',
+    layout: 'boxer',
+    cylinders: 6,
+    bankAngleDeg: 180,
+    boreMm: 102,
+    strokeMm: 77.5,
+    pistonDesign: 'ceramic_race',
+    compressionRatio: 12.8,
+    aspiration: 'na',
+    boostPsi: 0,
+    blockMaterial: 'aluminum',
+    valvetrain: 'high_cam_4v',
+    exhaust: 'equal_length',
+    redlineRpm: 9000,
+    blockColor: '#636e7a',
+    valveCoverColor: '#ca8a04',
+    crankPlane: 'flatplane',
+  },
+  {
+    id: 'boxer-12',
+    name: 'Maranello 4.9 Flat-12',
+    subtitle: 'Wide 180-degree twelve-cylinder flat exotic flagship',
+    fuelType: 'petrol',
+    layout: 'boxer',
+    cylinders: 12,
+    bankAngleDeg: 180,
+    boreMm: 82,
+    strokeMm: 78,
+    pistonDesign: 'ceramic_race',
+    compressionRatio: 11.8,
+    aspiration: 'na',
+    boostPsi: 0,
+    blockMaterial: 'titanium_alloy',
+    valvetrain: 'high_cam_4v',
+    exhaust: 'equal_length',
+    redlineRpm: 8800,
+    blockColor: '#5c6672',
+    valveCoverColor: '#b91c1c',
+    crankPlane: 'flatplane',
+  },
+  {
+    id: 'vr6-turbo',
+    name: 'Euro 3.2 VR6 Turbo',
+    subtitle: 'Compact 15-degree staggered narrow-angle VR6',
+    fuelType: 'petrol',
+    layout: 'vr',
+    cylinders: 6,
+    bankAngleDeg: 15,
+    boreMm: 84,
+    strokeMm: 95.9,
+    pistonDesign: 'dish_forged',
+    compressionRatio: 9.4,
+    aspiration: 'turbo',
+    boostPsi: 18,
+    blockMaterial: 'cast_iron',
+    valvetrain: 'dohc_4v',
+    exhaust: 'header',
+    redlineRpm: 7200,
+    blockColor: '#3f4752',
+    valveCoverColor: '#1d4ed8',
+    crankPlane: 'crossplane',
+  },
+  {
+    id: 'w16-hyper',
+    name: 'Vitesse 8.0 W16',
+    subtitle: 'Four-bank sixteen-cylinder twin-turbo hypercar icon',
+    fuelType: 'petrol',
+    layout: 'w',
+    cylinders: 16,
+    bankAngleDeg: 72,
+    boreMm: 86,
+    strokeMm: 86,
+    pistonDesign: 'dish_forged',
+    compressionRatio: 9.2,
+    aspiration: 'twin_turbo',
+    boostPsi: 20,
+    blockMaterial: 'titanium_alloy',
+    valvetrain: 'dohc_4v',
+    exhaust: 'equal_length',
+    redlineRpm: 7200,
+    blockColor: '#56616e',
+    valveCoverColor: '#1d4ed8',
+    crankPlane: 'crossplane',
+  },
+  {
+    id: 'v16-gt',
+    name: 'Sovereign 7.4 V16',
+    subtitle: 'Naturally aspirated 60-degree sixteen-cylinder masterpiece',
+    fuelType: 'petrol',
+    layout: 'v',
+    cylinders: 16,
+    bankAngleDeg: 60,
+    boreMm: 86,
+    strokeMm: 80,
+    pistonDesign: 'ceramic_race',
+    compressionRatio: 12.6,
+    aspiration: 'na',
+    boostPsi: 0,
+    blockMaterial: 'titanium_alloy',
+    valvetrain: 'high_cam_4v',
+    exhaust: 'equal_length',
+    redlineRpm: 9200,
+    blockColor: '#64748b',
+    valveCoverColor: '#b91c1c',
+    crankPlane: 'flatplane',
+  },
+  {
+    id: 'radial-7',
+    name: 'SkyMaster 9.0 Radial-7',
+    subtitle: 'Classic air-cooled seven-cylinder star aero engine',
+    fuelType: 'petrol',
+    layout: 'radial',
+    cylinders: 7,
+    bankAngleDeg: 360,
+    boreMm: 112,
+    strokeMm: 112,
+    pistonDesign: 'dome_billet',
+    compressionRatio: 9.2,
+    aspiration: 'supercharger',
+    boostPsi: 10,
+    blockMaterial: 'aluminum',
+    valvetrain: 'sohc_2v',
+    exhaust: 'straight_pipe',
+    redlineRpm: 5400,
+    blockColor: '#768290',
+    valveCoverColor: '#d97706',
+    crankPlane: 'flatplane',
+  },
+  {
+    id: 'v24-diesel',
+    name: 'Leviathan 18.0 V24 Diesel',
+    subtitle: 'Colossal twenty-four cylinder twin-turbo marine diesel',
+    fuelType: 'diesel',
+    layout: 'v',
+    cylinders: 24,
+    bankAngleDeg: 60,
+    boreMm: 100,
+    strokeMm: 95.5,
+    pistonDesign: 'dish_forged',
+    compressionRatio: 17.0,
+    aspiration: 'twin_turbo',
+    boostPsi: 26,
+    blockMaterial: 'cast_iron',
+    valvetrain: 'dohc_4v',
+    exhaust: 'header',
+    redlineRpm: 4200,
+    blockColor: '#2f353d',
+    valveCoverColor: '#047857',
+    crankPlane: 'crossplane',
+  },
 ];
 
 export const PISTON_DESIGN_META = {
@@ -434,13 +611,34 @@ export const BLOCK_MATERIAL_META = {
   },
 } as const;
 
-export const VALID_CYLINDER_COUNTS = [1, 2, 3, 4, 5, 6, 8, 10, 12] as const;
+export const ENGINE_LAYOUT_META: Record<EngineLayout, { label: string; short: string; desc: string }> = {
+  inline: { label: 'Straight', short: 'Straight', desc: 'All pistons aligned vertically in one straight bank (I1–I12).' },
+  v: { label: 'V-Block', short: 'V-Block', desc: 'Two angled banks sharing a crankcase (45°, 60°, 72°, 90°, 120°).' },
+  boxer: { label: 'Flat', short: 'Flat', desc: 'Horizontally opposed 180° boxer layout with ultra-low CG.' },
+  w: { label: 'W-Block', short: 'W-Block', desc: 'Compact 3- or 4-bank hypercar architecture (W8–W24).' },
+  vr: { label: 'VR Narrow', short: 'VR', desc: 'Staggered 15° narrow-angle V under a single compact head.' },
+  radial: { label: 'Radial', short: 'Radial', desc: 'Star-arranged cylinders radiating 360° around a master crank.' },
+};
 
-export function getAllowedLayoutsForCylinders(cylinders: number): ('inline' | 'v' | 'boxer')[] {
+export const VALID_V_ANGLES = [45, 60, 72, 90, 120] as const;
+
+export const VALID_CYLINDER_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24] as const;
+
+export function getAllowedLayoutsForCylinders(cylinders: number): EngineLayout[] {
   if (cylinders === 1) return ['inline'];
   if (cylinders === 2) return ['inline', 'v', 'boxer'];
-  if (cylinders === 3 || cylinders === 5) return ['inline'];
-  if (cylinders === 4 || cylinders === 6) return ['inline', 'v', 'boxer'];
-  // 8, 10, 12
-  return ['v', 'boxer'];
+  if (cylinders === 3) return ['inline', 'radial'];
+  if (cylinders === 4) return ['inline', 'v', 'boxer', 'vr'];
+  if (cylinders === 5) return ['inline', 'vr', 'radial'];
+  if (cylinders === 6) return ['inline', 'v', 'boxer', 'vr'];
+  if (cylinders === 7) return ['radial'];
+  if (cylinders === 8) return ['inline', 'v', 'boxer', 'w', 'vr'];
+  if (cylinders === 9) return ['radial'];
+  if (cylinders === 10) return ['inline', 'v', 'boxer'];
+  if (cylinders === 12) return ['inline', 'v', 'boxer', 'w', 'vr'];
+  if (cylinders === 14) return ['v', 'radial'];
+  if (cylinders === 16) return ['v', 'boxer', 'w'];
+  if (cylinders === 18) return ['v', 'w', 'radial'];
+  if (cylinders === 20) return ['v'];
+  return ['v', 'w']; // 24
 }

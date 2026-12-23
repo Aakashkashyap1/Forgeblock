@@ -63,7 +63,28 @@ test('cylinder layout specs produce correct count and bank angles', () => {
     if (preset.layout === 'boxer') {
       assert.ok(specs.every((s) => Math.abs(Math.abs(s.bankAngleRad) - Math.PI / 2) < 0.001));
     }
+    if (preset.layout === 'vr') {
+      assert.ok(specs.every((s) => Math.abs(Math.abs(s.bankAngleRad) - (15 * Math.PI) / 360) < 0.001));
+    }
+    if (preset.layout === 'w') {
+      const bankCount = new Set(specs.map((s) => s.bank)).size;
+      assert.ok(bankCount === 3 || bankCount === 4);
+    }
+    if (preset.layout === 'radial') {
+      assert.equal(new Set(specs.map((s) => s.bank)).size, preset.cylinders);
+    }
   }
+});
+
+test('new high-cylinder presets compute sensible dyno curves', () => {
+  const i8 = ENGINE_PRESETS.find((e) => e.id === 'i8-straight')!;
+  const w16 = ENGINE_PRESETS.find((e) => e.id === 'w16-hyper')!;
+  const r7 = ENGINE_PRESETS.find((e) => e.id === 'radial-7')!;
+  const v24 = ENGINE_PRESETS.find((e) => e.id === 'v24-diesel')!;
+  assert.ok(runDynoSweep(i8).peakHp > 350);
+  assert.ok(runDynoSweep(w16).peakHp > 950);
+  assert.ok(runDynoSweep(r7).peakTorqueNm > 700);
+  assert.ok(runDynoSweep(v24).peakTorqueNm > 2000);
 });
 
 test('dyno sweep produces sensible peaks and stronger V12 beats Inline-1', () => {
@@ -162,8 +183,8 @@ test('sanitizeEngineConfig clamps out-of-range AI outputs and enforces valid lay
     {
       name: 'Insane Build',
       fuelType: 'petrol',
-      cylinders: 8,
-      layout: 'inline', // invalid for 8 cyl -> coerced to v
+      cylinders: 16,
+      layout: 'inline', // invalid for 16 cyl -> coerced to v
       boreMm: 999,
       strokeMm: 10,
       compressionRatio: 25,
@@ -174,13 +195,22 @@ test('sanitizeEngineConfig clamps out-of-range AI outputs and enforces valid lay
     fallback
   );
 
-  assert.equal(sanitized.cylinders, 8);
+  assert.equal(sanitized.cylinders, 16);
   assert.equal(sanitized.layout, 'v');
   assert.equal(sanitized.boreMm, 112);
   assert.equal(sanitized.strokeMm, 55);
   assert.equal(sanitized.compressionRatio, 14);
   assert.equal(sanitized.boostPsi, 32);
   assert.equal(sanitized.redlineRpm, 11500);
+
+  // Straight-8 is now a valid classic inline engine layout
+  const straight8 = sanitizeEngineConfig({ cylinders: 8, layout: 'inline' }, fallback);
+  assert.equal(straight8.cylinders, 8);
+  assert.equal(straight8.layout, 'inline');
+
+  // V-angle supports 45..120 degrees
+  const v45 = sanitizeEngineConfig({ cylinders: 2, layout: 'v', bankAngleDeg: 45 }, fallback);
+  assert.equal(v45.bankAngleDeg, 45);
 
   const dieselSan = sanitizeEngineConfig(
     {

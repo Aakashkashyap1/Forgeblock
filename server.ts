@@ -46,8 +46,8 @@ async function startServer() {
           'You are a master motorsport engine architect inside an interactive 3D engine builder game. ' +
           'The user may write in English or Hinglish (Hindi in Roman script). ' +
           'Translate their intent into a physically realistic automotive/motorcycle internal combustion engine specification and matching transmission preset. ' +
-          'Valid cylinders: 1, 2, 3, 4, 5, 6, 8, 10, 12. ' +
-          'Rules: 1/3/5 cylinders MUST use layout "inline". 8/10/12 cylinders MUST use layout "v" or "boxer". 2/4/6 cylinders can use "inline", "v", or "boxer". ' +
+          'Valid cylinders: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24. ' +
+          'Valid layouts: "inline" (Straight, 1/2/3/4/5/6/8/10/12), "v" (V-block, 2/4/6/8/10/12/14/16/18/20/24, bankAngleDeg 45/60/72/90/120), "boxer" (Flat 180°, 2/4/6/8/10/12/16), "w" (W-block, 8/12/16/18/24), "vr" (15° narrow VR, 4/5/6/8/12), "radial" (star aero, 3/5/7/9/14/18). ' +
           'Set fuelType "diesel" for diesel requests (compressionRatio 15.0..20.5, redlineRpm 4000..5200) or "petrol" otherwise (compressionRatio 8.0..14.0, redlineRpm 5000..11500). ' +
           'Keep boreMm in 65..112, strokeMm in 55..112, boostPsi 0 if na or 6..28 if turbo/twin_turbo/supercharger. ' +
           'Reply strictly with JSON matching the schema.',
@@ -65,7 +65,7 @@ async function startServer() {
                   name: { type: 'string' },
                   subtitle: { type: 'string' },
                   fuelType: { type: 'string', enum: ['petrol', 'diesel'] },
-                  layout: { type: 'string', enum: ['inline', 'v', 'boxer'] },
+                  layout: { type: 'string', enum: ['inline', 'v', 'boxer', 'w', 'vr', 'radial'] },
                   cylinders: { type: 'integer' },
                   bankAngleDeg: { type: 'integer' },
                   boreMm: { type: 'number' },
@@ -254,7 +254,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { dotfiles: 'allow' }));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
