@@ -246,11 +246,29 @@ async function startServer() {
 
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ...(hmrDisabled ? { hmr: false, ws: false } : {}),
+      },
       appType: 'spa',
     });
+    if (hmrDisabled) {
+      app.get('/@vite/client', async (req, res, next) => {
+        try {
+          const result = await vite.transformRequest(req.originalUrl);
+          if (!result) return next();
+          const patched = result.code
+            .replace('transport.connect(createHMRHandler(handleMessage));', '/* HMR WebSocket disabled */')
+            .replace('setupForwardConsoleHandler(transport, forwardConsole);', '/* forward console disabled */');
+          res.type('application/javascript').setHeader('Cache-Control', 'no-cache').send(patched);
+        } catch {
+          next();
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');

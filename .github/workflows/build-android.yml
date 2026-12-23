@@ -1,0 +1,112 @@
+name: Build Android APK & AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'Published HTTPS URL of your ForgeBlock app'
+        required: false
+        default: 'https://ais-pre-pz7ac3d7tx42yorgexu45y-649965479419.asia-east1.run.app'
+      package_id:
+        description: 'Android Package ID'
+        required: false
+        default: 'com.forgeblock.enginebuilder'
+      version_name:
+        description: 'App Version Name'
+        required: false
+        default: '1.0.0'
+      version_code:
+        description: 'App Version Code (integer)'
+        required: false
+        default: '1'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Prepare signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android.keystore
+            echo "KEYSTORE_PW=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PW=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS_NAME=${KEY_ALIAS:-forgeblock}" >> "$GITHUB_ENV"
+            echo "Using repository signing keystore secret."
+          else
+            echo "No keystore secret configured — generating a temporary signing keystore for testing."
+            keytool -genkeypair -v -keystore android.keystore -alias forgeblock \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass forgeblock_tmp -keypass forgeblock_tmp \
+              -dname "CN=ForgeBlock, OU=Games, O=ForgeBlock, L=City, S=State, C=US"
+            echo "KEYSTORE_PW=forgeblock_tmp" >> "$GITHUB_ENV"
+            echo "KEY_PW=forgeblock_tmp" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS_NAME=forgeblock" >> "$GITHUB_ENV"
+          fi
+
+      - name: Update TWA manifest
+        env:
+          INPUT_URL: ${{ github.event.inputs.app_url }}
+          INPUT_PKG: ${{ github.event.inputs.package_id }}
+          INPUT_VNAME: ${{ github.event.inputs.version_name }}
+          INPUT_VCODE: ${{ github.event.inputs.version_code }}
+          KEY_ALIAS_NAME: ${{ env.KEY_ALIAS_NAME }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const rawUrl = (process.env.INPUT_URL || "").replace(/\/+$/, "");
+            const parsed = new URL(rawUrl);
+            const manifest = JSON.parse(fs.readFileSync("twa-manifest.json", "utf8"));
+            manifest.host = parsed.host;
+            manifest.packageId = process.env.INPUT_PKG || manifest.packageId;
+            manifest.appVersionName = process.env.INPUT_VNAME || manifest.appVersionName;
+            manifest.appVersion = manifest.appVersionName;
+            manifest.appVersionCode = Number(process.env.INPUT_VCODE || manifest.appVersionCode);
+            manifest.iconUrl = rawUrl + "/pwa-512x512.png";
+            manifest.maskableIconUrl = rawUrl + "/pwa-maskable-512x512.png";
+            manifest.webManifestUrl = rawUrl + "/manifest.webmanifest";
+            manifest.signingKey = { path: "./android.keystore", alias: process.env.KEY_ALIAS_NAME || "forgeblock" };
+            fs.writeFileSync("twa-manifest.json", JSON.stringify(manifest, null, 2));
+          '
+
+      - name: Generate Android project & build APK + AAB
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.KEYSTORE_PW }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ env.KEY_PW }}
+        run: |
+          yes | bubblewrap update --skipVersionUpgrade
+          yes | bubblewrap build
+
+      - name: Upload APK and AAB artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: forgeblock-android-builds
+          path: |
+            app-release-signed.apk
+            app-release-bundle.aab
+            app-release-unsigned-aligned.apk
+          if-no-files-found: warn
