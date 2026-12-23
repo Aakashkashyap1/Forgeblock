@@ -1,0 +1,11 @@
+{
+  "appId": "com.forgeblock.enginebuilder",
+  "appName": "ForgeBlock",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#10151b"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
