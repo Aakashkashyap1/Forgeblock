@@ -112,7 +112,7 @@ jobs:
           ls -lh app/build/outputs/apk/release/ app/build/outputs/bundle/release/
 
       - name: Upload APK and AAB artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: forgeblock-android-apk-and-aab
           path: |
