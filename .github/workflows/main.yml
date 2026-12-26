@@ -8,11 +8,11 @@ on:
       version_name:
         description: 'App Version Name'
         required: false
-        default: '1.0.0'
+        default: '1.0.1'
       version_code:
         description: 'App Version Code (integer)'
         required: false
-        default: '1'
+        default: '2'
 
 jobs:
   build-android:
@@ -40,9 +40,9 @@ jobs:
           npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
 
-      - name: Install Capacitor & generate Android project
+      - name: Install Capacitor 8 & generate Android project (API 36)
         run: |
-          npm install --legacy-peer-deps --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --legacy-peer-deps --no-save --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
           npx cap add android
           npx cap sync android
 
@@ -58,19 +58,23 @@ jobs:
           fi
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
-      - name: Apply versionName, versionCode, and minSdkVersion 24
+      - name: Apply versionName, versionCode, minSdk 24, and targetSdk/compileSdk 36
         env:
           INPUT_VNAME: ${{ github.event.inputs.version_name }}
           INPUT_VCODE: ${{ github.event.inputs.version_code }}
         run: |
-          VNAME="${INPUT_VNAME:-1.0.0}"
-          VCODE="${INPUT_VCODE:-1}"
+          VNAME="${INPUT_VNAME:-1.0.1}"
+          VCODE="${INPUT_VCODE:-2}"
           sed -i "s/versionCode [0-9]\+/versionCode $VCODE/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"$VNAME\"/" android/app/build.gradle
           if [ -f android/variables.gradle ]; then
             sed -i "s/minSdkVersion *= *[0-9]\+/minSdkVersion = 24/g" android/variables.gradle
+            sed -i "s/compileSdkVersion *= *[0-9]\+/compileSdkVersion = 36/g" android/variables.gradle
+            sed -i "s/targetSdkVersion *= *[0-9]\+/targetSdkVersion = 36/g" android/variables.gradle
           fi
           sed -i "s/minSdkVersion *[0-9]\+/minSdkVersion 24/g" android/app/build.gradle
+          sed -i "s/compileSdkVersion *[0-9]\+/compileSdkVersion 36/g" android/app/build.gradle
+          sed -i "s/targetSdkVersion *[0-9]\+/targetSdkVersion 36/g" android/app/build.gradle
           grep -nE "applicationId|namespace|minSdkVersion|compileSdkVersion|targetSdkVersion|versionCode|versionName" android/variables.gradle android/app/build.gradle || true
 
       - name: Prepare signing keystore
@@ -104,6 +108,7 @@ jobs:
         run: |
           if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || true
           fi
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease bundleRelease \
